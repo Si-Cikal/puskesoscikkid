@@ -2,7 +2,7 @@
  * E PUSKESOS - pengingat jadwal petugas BPJS.
  *
  * Dijalankan terjadwal (GitHub Actions) pada:
- *   - Senin 17.00 WIB  -> mengirim pengingat "besok Selasa"
+ *   - Senin 18.00 WIB  -> mengirim pengingat "besok Selasa"
  *   - Selasa 07.00 WIB -> mengirim pengingat "hari ini"
  *
  * Membaca jadwal dari publik/status.petugasBpjs.minggu dan token perangkat dari koleksi fcm.
@@ -36,19 +36,29 @@ function pesan(jenis, target, petugas, jadwal) {
   const nama = petugas.join(' & ');
   if (jenis === 'senin') {
     return {
-      title: 'Besok pelayanan BPJS',
-      body: `Besok, ${tglIndo(target)}. Jadwal: ${jadwal}. Petugas: ${nama}. Siapkan KTP dan KK asli.`,
+      title: '🔔 Besok pelayanan BPJS',
+      body: `Petugas BPJS besok, ${tglIndo(target)}: ${nama}. Jadwal: ${jadwal}. Siapkan KTP dan KK asli.`,
     };
   }
   return {
-    title: 'Hari ini pelayanan BPJS',
-    body: `Hari ini. Jadwal: ${jadwal}. Petugas: ${nama}. Ambil nomor antrian lewat aplikasi.`,
+    title: '🔔 Hari ini pelayanan BPJS',
+    body: `Petugas BPJS hari ini: ${nama}. Jadwal: ${jadwal}. Ambil nomor antrian lewat aplikasi.`,
   };
+}
+
+/** Workflow dimulai 30 menit lebih awal (GitHub sering terlambat), lalu menunggu sampai jam kirim. */
+function jedaMs(nowMs) {
+  const w = new Date(nowMs + WIB);
+  const jam = w.getUTCDay() === 1 ? 18 : 7;
+  const sisa = Date.UTC(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate(), jam) - w.getTime();
+  return sisa > 0 && sisa <= 3600e3 ? sisa : 0;
 }
 
 async function main(nowMs = Date.now()) {
   const t = tentukan(nowMs);
   if (!t) { console.log('Hari ini bukan jadwal pengingat.'); return; }
+
+  await new Promise(r => setTimeout(r, jedaMs(nowMs)));
 
   const admin = require('firebase-admin');
   admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT)) });
@@ -85,5 +95,5 @@ async function main(nowMs = Date.now()) {
   console.log(`Pengingat ${t.jenis} untuk ${t.target}: berhasil ${ok}, gagal ${gagal}`);
 }
 
-module.exports = { tentukan, pesan, tglIndo };
+module.exports = { tentukan, pesan, tglIndo, jedaMs };
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
