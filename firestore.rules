@@ -1,0 +1,280 @@
+// Diperbarui (v1.7): tambah koleksi fcm untuk pengingat jadwal BPJS.
+rules_version = '2';
+
+// E PUSKESOS - Desa Cikulak Kidul
+// Peran petugas disimpan di koleksi `staff` dengan ID = email (huruf kecil).
+// Admin pertama harus dibuat manual di Firebase Console (koleksi staff, dokumen = email,
+// field: email, nama, role = "admin").
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- fungsi bantu ----------
+    function signedIn() {
+      return request.auth != null && request.auth.token.email != null;
+    }
+
+    function isStaff() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/staff/$(request.auth.token.email.lower()))
+        && get(/databases/$(database)/documents/staff/$(request.auth.token.email.lower())).data.role in ['admin', 'operator'];
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/staff/$(request.auth.token.email.lower()))
+        && get(/databases/$(database)/documents/staff/$(request.auth.token.email.lower())).data.role == 'admin';
+    }
+
+    function txt(v, maks) {
+      return v is string && v.size() <= maks;
+    }
+
+    // ---------- petugas ----------
+    match /staff/{id} {
+      allow get, list: if isStaff();
+      allow create, update: if isAdmin()
+        && id == request.resource.data.email
+        && request.resource.data.role in ['admin', 'operator']
+        && txt(request.resource.data.nama, 80);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- data penerima bansos (hanya petugas) ----------
+    match /penerima/{id} {
+      allow get, list: if isStaff();
+      allow create, update: if isStaff()
+        && txt(request.resource.data.nik, 16)
+        && request.resource.data.nik == id;
+      allow delete: if isAdmin();
+    }
+
+    // ---------- cek desil oleh warga: hanya baca satu dokumen per NIK ----------
+    match /cek/{nik} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isStaff();
+    }
+
+    // ---------- antrian BPJS ----------
+    // Warga mengambil nomor langsung dari aplikasi (tanpa Cloud Functions, paket gratis Spark).
+    // ID antrian acak, jadi tiket hanya bisa dibuka oleh pemiliknya yang menyimpan ID-nya.
+    // Nomor harus sama dengan nomor urut harian yang dinaikkan dalam transaksi yang sama,
+    // dan setiap NIK dibatasi satu kali per hari lewat penanda di koleksi nikHari.
+    function antrianWarga(id) {
+      let d = request.resource.data;
+      let pth = /databases/$(database)/documents/publik/status;
+      let ps = exists(pth) ? get(pth).data : {};
+      return d.keys().hasOnly(['id', 'tgl', 'jam', 'nomor', 'nama', 'nik', 'alamat', 'desa', 'kec', 'hp', 'layanan', 'catatan', 'status', 'persetujuan', 'waktuSetuju', 'nh'])
+        && d.id == id
+        && d.status == 'menunggu'
+        && d.persetujuan == true
+        && d.tgl is string && d.tgl.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.nomor is int && d.nomor >= 1
+        && txt(d.jam, 8)
+        && txt(d.nama, 100) && d.nama.size() > 0
+        && d.nik is string && d.nik.matches('^[0-9]{16}$')
+        && txt(d.alamat, 200) && d.alamat.size() > 0
+        && txt(d.desa, 60) && d.desa.size() > 0
+        && txt(d.kec, 60)
+        && txt(d.hp, 20) && d.hp.size() >= 10
+        && txt(d.layanan, 60) && d.layanan.size() > 0
+        && txt(d.catatan, 200)
+        && txt(d.waktuSetuju, 40)
+        && d.nh is string && d.nh.matches('^[0-9a-f]{64}$')
+        && ps.get('aqBuka', true) != false
+        && (ps.get('kuota', 0) == 0 || d.nomor <= ps.get('kuota', 0))
+        && getAfter(/databases/$(database)/documents/counter/$(d.tgl)).data.n == d.nomor
+        && existsAfter(/databases/$(database)/documents/nikHari/$(d.tgl + '_' + d.nh));
+    }
+
+    match /antrian/{id} {
+      allow get: if true;
+      allow list: if isStaff();
+      allow create: if isStaff() || antrianWarga(id);
+      allow update, delete: if isStaff();
+    }
+
+    // ---------- nomor urut harian: warga hanya boleh menaikkan satu angka bersama tiketnya ----------
+    match /counter/{tgl} {
+      allow get: if true;
+      allow list, delete: if isStaff();
+      allow create: if isStaff() || (
+        request.resource.data.keys().hasOnly(['n', 'ref'])
+        && request.resource.data.n == 1
+        && existsAfter(/databases/$(database)/documents/antrian/$(request.resource.data.ref))
+        && getAfter(/databases/$(database)/documents/antrian/$(request.resource.data.ref)).data.nomor == 1
+      );
+      allow update: if isStaff() || (
+        request.resource.data.keys().hasOnly(['n', 'ref'])
+        && request.resource.data.n == resource.data.n + 1
+        && existsAfter(/databases/$(database)/documents/antrian/$(request.resource.data.ref))
+        && getAfter(/databases/$(database)/documents/antrian/$(request.resource.data.ref)).data.nomor == request.resource.data.n
+      );
+    }
+
+    // ---------- penanda satu NIK satu antrian per hari (isinya hanya tanggal) ----------
+    match /nikHari/{id} {
+      allow get: if true;
+      allow list: if false;
+      // warga boleh membuat penanda, atau menimpa penanda lama jika tiket pemiliknya sudah tidak ada
+      allow create: if isStaff() || (
+        id.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9a-f]{64}$')
+        && request.resource.data.keys().hasOnly(['tgl', 'ref'])
+        && request.resource.data.tgl is string
+        && request.resource.data.ref is string
+      );
+      allow update: if isStaff() || (
+        id.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9a-f]{64}$')
+        && request.resource.data.keys().hasOnly(['tgl', 'ref'])
+        && request.resource.data.tgl is string
+        && request.resource.data.ref is string
+        && resource.data.ref is string
+        && !exists(/databases/$(database)/documents/antrian/$(resource.data.ref))
+      );
+      allow delete: if isStaff();
+    }
+
+    // ---------- kehadiran pengambilan bansos ----------
+    // ---------- Kotak Kepedulian: hanya petugas ----------
+    match /kropak/{id} {
+      allow get, list, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    match /hadir/{id} {
+      allow get, list, create, update, delete: if isStaff();
+    }
+
+    // ---------- status publik (pengumuman, jadwal, nomor dipanggil, periode) ----------
+    match /publik/{doc} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isStaff();
+    }
+
+    // ---------- surat keterangan (warga mengajukan, petugas memproses) ----------
+    match /surat/{id} {
+      allow get, list: if isStaff();
+      allow create: if txt(request.resource.data.nama, 100)
+        && request.resource.data.nik is string && request.resource.data.nik.matches('^[0-9]{16}$')
+        && txt(request.resource.data.alamat, 200)
+        && txt(request.resource.data.hp, 20)
+        && txt(request.resource.data.jenis, 60)
+        && txt(request.resource.data.keperluan, 300)
+        && request.resource.data.kode.matches('^SRT-[A-HJ-NP-Z2-9]{6}$')
+        && request.resource.data.status == 'diajukan'
+        && request.resource.data.catatan == ''
+        && request.resource.data.persetujuan == true
+        && request.resource.data.keys().hasOnly(['id', 'kode', 'nama', 'nik', 'alamat', 'dusun', 'hp', 'jenis', 'keperluan', 'tgl', 'jam', 'status', 'catatan', 'hpHash', 'persetujuan']);
+      allow update: if isStaff();
+      allow delete: if isAdmin();
+    }
+    match /surat_cek/{kode} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if kode.matches('^SRT-[A-HJ-NP-Z2-9]{6}$')
+        && request.resource.data.status == 'diajukan'
+        && request.resource.data.catatan == ''
+        && txt(request.resource.data.jenis, 60)
+        && request.resource.data.keys().hasOnly(['status', 'jenis', 'tgl', 'catatan', 'hpHash']);
+      allow update, delete: if isStaff();
+    }
+
+    // ---------- jadwal kegiatan dan kontak darurat (dibaca warga) ----------
+    match /jadwal/{id} {
+      allow get, list: if true;
+      allow create, update: if isStaff() && txt(request.resource.data.jenis, 60)
+        && request.resource.data.tgl is string && request.resource.data.tgl.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+      allow delete: if isStaff();
+    }
+    match /kontak/{id} {
+      allow get, list: if true;
+      allow create, update: if isStaff() && txt(request.resource.data.nama, 80) && txt(request.resource.data.nomor, 20);
+      allow delete: if isStaff();
+    }
+
+    // ---------- kunjungan rumah (hanya petugas) ----------
+    match /kunjungan/{id} {
+      allow get, list: if isStaff();
+      allow create, update: if isStaff() && txt(request.resource.data.nama, 100);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- pengambilan bansos: kuota dijaga di sini ----------
+    // Slot: warga hanya boleh menaikkan jumlah terisi satu per satu, tidak melebihi kuota, dan tidak mengubah kuota.
+    match /ambil_slot/{id} {
+      allow get, list: if true;
+      allow create, delete: if isStaff();
+      allow update: if isStaff() || (
+        request.resource.data.n == resource.data.n + 1
+        && request.resource.data.n <= resource.data.kuota
+        && request.resource.data.kuota == resource.data.kuota
+        && request.resource.data.tgl == resource.data.tgl
+        && request.resource.data.jam == resource.data.jam);
+    }
+    // Penanda publik: hanya tanggal, jam, dan slot; tanpa data pribadi.
+    match /ambil_cek/{id} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if request.resource.data.keys().hasOnly(['tgl', 'jam', 'slot']);
+      allow update, delete: if false;
+    }
+    // Daftar lengkap pemilih jadwal hanya untuk petugas.
+    match /ambil_daftar/{id} {
+      allow get, list: if isStaff();
+      allow create: if request.resource.data.nik is string && request.resource.data.nik.matches('^[0-9]{16}$')
+        && request.resource.data.keys().hasOnly(['periode', 'tgl', 'jam', 'slot', 'nik', 'dibuat']);
+      allow update, delete: if isStaff();
+    }
+
+    // ---------- hasil pengaduan yang bisa dicek warga ----------
+    match /adu_cek/{kode} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isStaff() || (
+        request.resource.data.status == 'baru'
+        && request.resource.data.balasan == ''
+        && txt(request.resource.data.isi, 2000)
+        && request.resource.data.keys().hasOnly(['status', 'tgl', 'isi', 'balasan', 'hpHash'])
+      );
+      allow update, delete: if isStaff();
+    }
+
+    // ---------- pengaduan warga ----------
+    match /pengaduan/{id} {
+      allow get, list: if isStaff();
+      allow create: if txt(request.resource.data.nama, 100)
+        && txt(request.resource.data.isi, 2000)
+        && txt(request.resource.data.hp, 20)
+        && txt(request.resource.data.kategori, 40)
+        && request.resource.data.persetujuan == true
+        && request.resource.data.status == 'baru'
+        && request.resource.data.balasan == ''
+        && request.resource.data.keys().hasOnly(['id', 'kode', 'nama', 'hp', 'isi', 'kategori', 'tgl', 'tenggat', 'pic', 'status', 'balasan', 'hpHash', 'persetujuan']);
+      allow update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    // ---------- log aktivitas: tambah saja, tidak bisa diubah atau dihapus ----------
+    match /log/{id} {
+      allow get, list: if isStaff();
+      allow create: if isStaff();
+      allow update, delete: if false;
+    }
+
+    // ---------- token perangkat untuk pengingat jadwal BPJS (ID = token; hanya bisa dibaca petugas) ----------
+    match /fcm/{id} {
+      allow get, list, delete: if isStaff();
+      allow create, update: if id == request.resource.data.token
+        && request.resource.data.keys().hasOnly(['token', 'dibuat'])
+        && request.resource.data.token is string && request.resource.data.token.size() <= 300
+        && request.resource.data.dibuat is string;
+    }
+
+    // ---------- semua yang lain ditolak ----------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

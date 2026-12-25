@@ -1,0 +1,8 @@
+{
+  "name": "puskesos-pengingat-bpjs",
+  "private": true,
+  "description": "Mengirim pengingat jadwal petugas BPJS lewat Firebase Cloud Messaging (dijalankan terjadwal oleh GitHub Actions).",
+  "main": "kirim.js",
+  "engines": { "node": "20" },
+  "dependencies": { "firebase-admin": "^12.0.0" }
+}
