@@ -790,7 +790,52 @@ header.top,.wg-top{background:linear-gradient(90deg,color-mix(in srgb,var(--soft
 .ra-h{border:1px solid rgba(11,42,74,.16);border-left:5px solid #94a3b8;border-radius:14px;padding:12px;display:grid;gap:8px}
 .ra-h.hadir{border-left-color:#0E8C78}.ra-h.izin{border-left-color:#F7941D}.ra-h.ganti{border-left-color:#D7263D}
 .ra-n{display:flex;justify-content:space-between;gap:8px;align-items:center}.ra-h .row{gap:6px}.ra-h .btn,.ra-h select{margin:0}
-</style></head><body>
+</style><style id="segar">
+/* Tema segar: biru laut, toska, mangga, koral */
+html:root .shell.px,html:root .wg{--pri:#0E7490;--pi:#fff;--acc:#FFB627;--side:#0E7490;--ink:#0C2D48;--mut:#4F6B82;--line:#D6EAF2;--soft:#E2F6F8;--card:#fff;--bg:#F1FAFC;--putih:#F6FCFD;--g:linear-gradient(135deg,#0369A1,#0F766E);--g1:#0369A1;--g2:#0F766E;--v:#0369A1;--y:#FFC94A;--sh:0 6px 22px rgba(3,105,161,.10)}
+html:root .shell.px{background:linear-gradient(160deg,#CFF4F0,#DCEEFF 55%,#FFF1D6)}
+html:root .shell.px::before,html:root .shell.px .tb{background:linear-gradient(170deg,#0369A1,#0F766E)}
+@media(max-width:899px){html:root .shell.px .side{background:linear-gradient(170deg,#0369A1,#0F766E)}}
+html:root .shell.px .body{background:var(--putih)}
+html:root .shell.px .card{border-color:var(--line);box-shadow:var(--sh)}
+html:root .shell.px .card h2{color:#075985}
+html:root .shell.px .btn:not(.alt):not(.bad){background:var(--g);color:#fff}
+html:root .shell.px .btn.alt{background:#E2F6F8;color:#075985}
+html:root .shell.px .btn.bad,html:root .ra-h .btn.bad{background:#C8303F;color:#fff}
+html:root .shell.px .side button.on{background:#FFC94A}
+html:root .shell.px .tw th{background:#E0F2FE;color:#075985}
+html:root .pb-t,html:root .pb-bln .on,html:root .dk-b .on{background:linear-gradient(135deg,#0369A1,#0F766E)}
+html:root .pb-k:nth-child(4n+1){background:#E0F2FE}html:root .pb-k:nth-child(4n+2){background:#DCFCE7}html:root .pb-k:nth-child(4n+3){background:#FEF3C7}html:root .pb-k:nth-child(4n){background:#FFE4E6}
+html:root .dk-s>div{background:linear-gradient(135deg,#0F766E,#0D8377)}html:root .dk-s>.q{background:linear-gradient(135deg,#BE123C,#D93A4E)}html:root .dk-s>.s{background:linear-gradient(135deg,#075985,#0369A1)}
+html:root .wg{background:linear-gradient(180deg,#E3F7FA,#F4FBFF 45%,#FFF8EA)}
+html:root .wg-hero,html:root .wg-ph{background:radial-gradient(520px 320px at 95% 0%,rgba(255,201,74,.35),transparent 65%),linear-gradient(135deg,#075985,#0E7490 55%,#0F766E)}
+html:root .wg-c.c1{background:linear-gradient(150deg,#0369A1,#0F766E)}
+html:root .wg-c.c2{background:linear-gradient(135deg,#D9FBE8,#A7F3D0)}
+html:root .wg-c.c3{background:linear-gradient(135deg,#FFF1BF,#FFD166)}
+html:root .wg-c.c4{background:linear-gradient(135deg,#FFE4E6,#FFB4B9)}
+html:root .wg-foot{background:linear-gradient(135deg,#0C2D48,#0F4C5C)}
+html:root .wg .w2-top{background:radial-gradient(520px 300px at 95% 0%,rgba(255,201,74,.38),transparent 65%),linear-gradient(135deg,#075985,#0E7490 55%,#0F766E)!important}
+html:root .wg .wg-nav a.on{background:#0F766E!important;color:#fff!important}
+html:root .wg .wg-nav .wg-cta{background:linear-gradient(135deg,#0369A1,#0F766E)!important;color:#fff!important}
+html:root .wg .sl-s.sl-a1{background:linear-gradient(135deg,#075985,#0E7490)!important}
+html:root .wg .sl-s.sl-a2{background:linear-gradient(135deg,#0F766E,#15803D)!important}
+html:root .wg .sl-s.sl-a3{background:linear-gradient(135deg,#9F1239,#C2334D)!important}
+html:root .wg .sl-s.sl-a4{background:linear-gradient(135deg,#92400E,#B45309)!important}
+html:root .wg .sl-s.sl-a5{background:linear-gradient(135deg,#1E40AF,#2563EB)!important}
+html:root .wg .sl-s.sl-a6{background:linear-gradient(135deg,#6B21A8,#9333EA)!important}
+html:root .wg .w2-baris a i,html:root .wg .w2-menu i{background:#D9F4F0!important}
+html:root .shell.px::before,html:root .shell.px .tb{background:linear-gradient(170deg,#075985,#0E7490 50%,#0F766E)!important}
+html:root .shell.px .body{background:#F6FCFD}html:root[data-theme=dark] .shell.px .body{background:#0B202F}
+@media(max-width:899px){html:root .shell.px .side{background:linear-gradient(170deg,#075985,#0F766E)!important}}@media(min-width:900px){html:root .shell.px .side{background:transparent!important;box-shadow:none}}
+html:root .pb-grid{grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr))}
+/* mode gelap */
+html:root[data-theme=dark] .shell.px,html:root[data-theme=dark] .wg{--pri:#5EEAD4;--pi:#04201F;--ink:#E6F6FB;--mut:#9DBFD0;--line:#1F4157;--soft:#143447;--card:#10293A;--bg:#081A27;--putih:#0B202F;--g1:#7DD3FC;--g2:#0F766E}
+html:root[data-theme=dark] .shell.px,html:root[data-theme=dark] .wg{background:#061520}
+html:root[data-theme=dark] .shell.px .card h2,html:root[data-theme=dark] .shell.px .btn.alt,html:root[data-theme=dark] .shell.px .tw th{color:#BAE6FD}
+html:root[data-theme=dark] .shell.px .btn.alt,html:root[data-theme=dark] .shell.px .tw th,html:root[data-theme=dark] .pb-k{background:#143447}
+html:root[data-theme=dark] .wg-nav .wg-cta{color:#fff}
+</style>
+</head><body>
 <div id="intro" aria-hidden="true"><div class="in-box"><img class="in-logo" src="icon-192.png" alt=""><b>E PUSKESOS</b><small>Desa Cikulak Kidul, Kec. Waled</small><div class="in-bar"><i></i></div></div></div>
 <div id="root"></div><div id="aksi" class="noprint" aria-label="Pengaturan tampilan"></div><div id="tt" role="status" aria-live="polite"></div>
 <script>
