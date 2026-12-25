@@ -1,0 +1,25 @@
+name: Pengingat jadwal petugas BPJS
+
+on:
+  schedule:
+    - cron: '30 10 * * 1'   # Senin 17.30 WIB, dikirim 18.00 (pengingat untuk Selasa)
+    - cron: '30 23 * * 1'   # Selasa 06.30 WIB, dikirim 07.00 (pengingat hari ini)
+  workflow_dispatch:
+
+jobs:
+  kirim:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Pasang paket
+        working-directory: pengingat-bpjs
+        run: npm install --omit=dev --no-audit --no-fund
+      - name: Kirim pengingat
+        working-directory: pengingat-bpjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: node kirim.js
