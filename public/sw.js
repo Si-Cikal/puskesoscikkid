@@ -6,7 +6,7 @@ const messaging = firebase.messaging();
 // Pesan berisi data saja (tanpa field notification), sehingga notifikasi hanya tampil sekali.
 messaging.onBackgroundMessage(p => {
   const d = p.data || {};
-  self.registration.showNotification(d.title || 'E PUSKESOS', { body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: 'pengingat-bpjs', renotify: true, data: { url: d.link || './#antrian' } });
+  self.registration.showNotification(d.title || 'E PUSKESOS', { body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: 'pengingat-bpjs', renotify: true, requireInteraction: true, silent: false, vibrate: [300, 150, 300, 150, 500], data: { url: d.link || './#antrian' } });
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
@@ -17,7 +17,7 @@ self.addEventListener('notificationclick', e => {
   }));
 });
 
-const VERSI = 'puskesos-v37';
+const VERSI = 'puskesos-v39';
 const INTI = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 const LUAR = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 

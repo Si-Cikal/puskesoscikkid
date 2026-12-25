@@ -1495,7 +1495,7 @@ const pbMinggu=()=>[...pbJadwal()].filter(x=>x.tgl>=today()).sort((a,b)=>a.tgl.l
 const pbStrip=()=>{const t=pbTeks(pbMinggu());return t?`<small>Petugas: ${esc(t)}</small>`:''};
 const pbInfo=()=>{const t=pbTeks(pbMinggu());return t?`<p>Petugas pelayanan: <b>${esc(t)}</b></p>`:''};
 /* ===== beranda warga: kepala baru ===== */
-const VAPID_KEY='ISI_VAPID_KEY';
+const VAPID_KEY='BCYphJ3Q0swWpGWZiMzCm1psIoOCGyFDJg3S_KTFSrshtsnEdbQrSZDU1km_Z5oiRlvDw6S95JFuWOS3gaSe6oY';
 const SAPA=()=>{const h=new Date().getHours();return h<11?'Selamat pagi':h<15?'Selamat siang':h<18?'Selamat sore':'Selamat malam'};
 function mkHead(c){const mg=pbMinggu(),tm=pbTeks(mg),aktif=ls.g('pk_fcm','')=='1';
 const pt=tm||'Belum dijadwalkan';
@@ -1505,8 +1505,10 @@ return`<div class="w2">
 <section class="w2-tiket"><div class="w2-no"><small>Nomor dipanggil</small><b>${c?pad(c.nomor):'—'}</b></div><div class="w2-pt"><small>Petugas minggu ini</small><strong>${esc(pt)}</strong><small>${esc(jdw())}</small></div><a href="#antrian">Ambil nomor antrian</a></section>
 <nav class="w2-menu" aria-label="Layanan">${menu('ant','Antrian BPJS',"location.hash='antrian'")}${menu('bans','Cek bansos','bukaCek()')}${menu('adu','Pengaduan','bukaAdu()')}${menu('search','Cek balasan','bukaCekAdu()')}</nav>
 ${PS&&PS.info?`<section class="w2-baris info"><i>${ic('bell')}</i><div><b>Pengumuman</b><p>${esc(PS.info)}</p></div></section>`:''}
-${VAPID_KEY.startsWith('ISI_')?'':`<section class="w2-baris"><i>${ic('bell')}</i><div><b>Pengingat jadwal BPJS</b><p>Senin 17.00 dan Selasa 07.00 WIB</p></div><button type="button" ${aktif?'disabled':''} onclick="aktifkanPengingat()">${aktif?'Aktif ✓':'Aktifkan'}</button></section>`}
+${VAPID_KEY.startsWith('ISI_')?'':`<section class="w2-baris"><i>${ic('bell')}</i><div><b>Pengingat jadwal BPJS</b><p>Senin 18.00 dan Selasa 07.00 WIB</p>${aktif?'<p><a href="#" onclick="tesPengingat();return false">Tes notifikasi di HP ini</a></p>':''}</div><button type="button" ${aktif?'disabled':''} onclick="aktifkanPengingat()">${aktif?'Aktif ✓':'Aktifkan'}</button></section>`}
 </div>`}
+async function tampilNotif(judul,isi){try{const r=await navigator.serviceWorker.ready;await r.showNotification(judul||'E PUSKESOS',{body:isi||'',icon:'icon-192.png',badge:'icon-192.png',tag:'pengingat-bpjs',renotify:true,requireInteraction:true,silent:false,vibrate:[300,150,300,150,500],data:{url:'./#antrian'}})}catch(e){console.error(e)}}
+function tesPengingat(){if(!window.Notification||Notification.permission!=='granted')return toast('Izin notifikasi belum diberikan.',6000);const t=pbTeks(pbMinggu())||'belum dijadwalkan';tampilNotif('Tes pengingat BPJS','Petugas minggu ini: '+t+'. '+jdw())}
 async function aktifkanPengingat(){
 if(!('Notification' in window)||!('serviceWorker' in navigator)||typeof firebase==='undefined'||!firebase.messaging)return toast('Browser ini belum mendukung pengingat. Pasang aplikasi ke layar utama HP.',6000);
 if(DEMO)return toast('Pengingat hanya aktif di aplikasi yang sudah terpasang');
@@ -1518,7 +1520,7 @@ await DB.collection('fcm').doc(token).set({token,dibuat:new Date().toISOString()
 ls.s('pk_fcm','1');pasangPesanDepan();toast('Pengingat aktif. Anda akan diberi tahu Senin sore dan Selasa pagi.',6000);render(true)}
 catch(e){console.error(e);toast('Gagal mengaktifkan pengingat. Coba lagi.',6000)}}
 function pasangPesanDepan(){if(window._pkFg||typeof firebase==='undefined'||!firebase.messaging)return;window._pkFg=1;
-try{firebase.messaging().onMessage(p=>{const d=p.data||{};toast((d.title||'Pengingat')+': '+(d.body||''),8000)})}catch(e){}}
+try{firebase.messaging().onMessage(p=>{const d=p.data||{};toast((d.title||'Pengingat')+': '+(d.body||''),8000);tampilNotif(d.title,d.body)})}catch(e){}}
 addEventListener('load',()=>{if(ls.g('pk_fcm','')=='1')pasangPesanDepan()});
 async function pbSimpan(o,ok){if(!isAdmin())return toast('Hanya admin yang dapat mengubah jadwal');if(!DB)return toast('Belum tersambung ke server');try{await DB.collection('publik').doc('status').set({petugasBpjs:o},{merge:true});catatAdmin('jadwal',ok);toast(ok)}catch(e){toast(errSimpan(e),9000)}}
 async function pbBuatOtomatis(){const nama=($('#pbn').value||'').split('\n').map(x=>x.trim().slice(0,60)).filter(Boolean);
