@@ -715,6 +715,7 @@ header.top,.wg-top{background:linear-gradient(90deg,color-mix(in srgb,var(--soft
 .pb-k{display:flex;gap:12px;padding:12px;border-radius:18px;border:1px solid var(--line);background:var(--soft)}.pb-k.lalu{opacity:.6}
 .pb-t{min-width:58px;border-radius:14px;background:var(--g);color:#fff;display:grid;place-content:center;text-align:center}.pb-t b{font-size:26px;line-height:1}.pb-t span{font-size:11px}
 .pb-s{flex:1;display:grid;gap:6px;min-width:0}
+.pb-br{display:block;font-weight:600}.pb-br em,.pb-pos{display:block;font-style:normal;font-size:11px;font-weight:400;opacity:.7}.pb-pos{margin:0}.pb-s select{margin:0}
 .pb-cetak{display:none}
 .kk-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:14px}
 .kk-top div{background:var(--g);color:#fff;border-radius:22px;padding:18px 22px}.kk-top b{display:block;font-size:30px}
@@ -1481,19 +1482,25 @@ ad('Per tanggal',XLSX.utils.json_to_sheet(tglData(r).map(o=>({Tanggal:o.tgl,'Ant
 
 const jdw=()=>PS&&PS.jadwal?PS.jadwal:cfgJ;
 
-/* ===== jadwal petugas pelayanan BPJS: 2 petugas per minggu ===== */
+/* ===== jadwal petugas pelayanan BPJS: semua hadir, posisi digilir tiap minggu ===== */
 const PB_NAMA_BAKU=['Dede Janudin','Tata Suminta','Alex Badrussoleh','Dhiya Romiz Albasith'];
-const PB_MULAI_BAKU='2027-01-05';
+const PB_MULAI_BAKU='2026-12-29';
+const PB_POS=['Operator BPJS 1','Daftar antrian','Operator BPJS 2 (jika ramai)','Daftar antrian'];
+/* operator 2 aktif hanya pada tanggal yang ditandai admin */
+const pbOp2=tgl=>!!(PS&&PS.op2Tgl&&PS.op2Tgl==tgl);
 const tglUtc=s=>{const[y,m,d]=s.split('-').map(Number);return Date.UTC(y,m-1,d)};
 const tglStr=ms=>new Date(ms).toISOString().slice(0,10);
-/* metode round-robin: setiap pasangan muncul tepat sekali per siklus; pasangan dalam putaran yang sama tidak berbagi orang */
-const pbPasangan=n=>{const N=n+(n%2),idx=Array.from({length:N},(_,i)=>i),P=[];for(let r=0;r<N-1;r++){for(let i=0;i<N/2;i++){const a=idx[i],b=idx[N-1-i];if(a<n&&b<n)P.push([Math.min(a,b),Math.max(a,b)])}const last=idx.pop();idx.splice(1,0,last)}return P};
-const pbBuat=(nama,mulai,jml=52)=>{const P=pbPasangan(nama.length);if(!P.length)return[];const t0=tglUtc(mulai);return Array.from({length:jml},(_,k)=>({tgl:tglStr(t0+k*7*864e5),p:P[k%P.length].map(i=>nama[i])}))};
-const pbJadwal=()=>{const c=(PS&&PS.petugasBpjs)||{},m=c.minggu;if(Array.isArray(m)&&m.length)return m;return pbBuat(c.nama&&c.nama.length?c.nama:PB_NAMA_BAKU,c.mulai||PB_MULAI_BAKU)};
-const pbTeks=x=>x&&x.p&&x.p.length?x.p.join(' & '):'';
+/* p[i] = petugas di posisi PB_POS[i]; tiap minggu setiap orang maju satu posisi */
+const pbBuat=(nama,mulai,jml=53)=>{if(nama.length!=4)return[];const t0=tglUtc(mulai);return Array.from({length:jml},(_,k)=>({tgl:tglStr(t0+k*7*864e5),p:PB_POS.map((_,i)=>nama[(i-k%4+4)%4])}))};
+/* data lama (2 petugas per minggu, tanpa versi:2) diabaikan */
+const pbData=()=>{const c=(PS&&PS.petugasBpjs)||{};return c.versi==2?c:{nama:PB_NAMA_BAKU,mulai:PB_MULAI_BAKU}};
+const pbJadwal=()=>{const c=pbData();return Array.isArray(c.minggu)&&c.minggu.length?c.minggu:pbBuat(c.nama||PB_NAMA_BAKU,c.mulai||PB_MULAI_BAKU)};
+const pbBagian=x=>{const p=(x&&x.p)||[];return[['Operator BPJS 1',p[0]],[pbOp2(x.tgl)?'Operator BPJS 2':'Operator BPJS 2 (jika ramai)',p[2]],['Daftar antrian',[p[1],p[3]].filter(Boolean).join(' & ')]].filter(y=>y[1])};
+const pbTeks=x=>pbBagian(x).map(y=>y[0]+': '+y[1]).join(' · ');
+const pbBaris=x=>pbBagian(x).map(y=>`<span class="pb-br"><em>${y[0]}</em>${esc(y[1])}</span>`).join('');
 const pbMinggu=()=>[...pbJadwal()].filter(x=>x.tgl>=today()).sort((a,b)=>a.tgl.localeCompare(b.tgl))[0]||null;
-const pbStrip=()=>{const t=pbTeks(pbMinggu());return t?`<small>Petugas: ${esc(t)}</small>`:''};
-const pbInfo=()=>{const t=pbTeks(pbMinggu());return t?`<p>Petugas pelayanan: <b>${esc(t)}</b></p>`:''};
+const pbStrip=()=>{const t=pbTeks(pbMinggu());return t?`<small>${esc(t)}</small>`:''};
+const pbInfo=()=>{const t=pbTeks(pbMinggu());return t?`<div><p>Petugas pelayanan minggu ini</p>${pbBaris(pbMinggu())}</div>`:''};
 /* ===== beranda warga: kepala baru ===== */
 const VAPID_KEY='BCYphJ3Q0swWpGWZiMzCm1psIoOCGyFDJg3S_KTFSrshtsnEdbQrSZDU1km_Z5oiRlvDw6S95JFuWOS3gaSe6oY';
 const SAPA=()=>{const h=new Date().getHours();return h<11?'Selamat pagi':h<15?'Selamat siang':h<18?'Selamat sore':'Selamat malam'};
@@ -1502,7 +1509,7 @@ const pt=tm||'Belum dijadwalkan';
 const menu=(ikon,label,aksi)=>`<button type="button" onclick="${aksi}"><i>${ic(ikon)}</i><span>${label}</span></button>`;
 return`<div class="w2">
 <section class="w2-top"><small>${SAPA()}</small><h1>Ada yang bisa kami bantu?</h1><p>Layanan Puskesos Desa Cikulak Kidul</p></section>
-<section class="w2-tiket"><div class="w2-no"><small>Nomor dipanggil</small><b>${c?pad(c.nomor):'—'}</b></div><div class="w2-pt"><small>Petugas minggu ini</small><strong>${esc(pt)}</strong><small>${esc(jdw())}</small></div><a href="#antrian">Ambil nomor antrian</a></section>
+<section class="w2-tiket"><div class="w2-no"><small>Nomor dipanggil</small><b>${c?pad(c.nomor):'—'}</b></div><div class="w2-pt"><small>Petugas minggu ini</small><strong>${tm?pbBaris(mg):esc(pt)}</strong><small>${esc(jdw())}</small></div><a href="#antrian">Ambil nomor antrian</a></section>
 <nav class="w2-menu" aria-label="Layanan">${menu('ant','Antrian BPJS',"location.hash='antrian'")}${menu('bans','Cek bansos','bukaCek()')}${menu('adu','Pengaduan','bukaAdu()')}${menu('search','Cek balasan','bukaCekAdu()')}</nav>
 ${PS&&PS.info?`<section class="w2-baris info"><i>${ic('bell')}</i><div><b>Pengumuman</b><p>${esc(PS.info)}</p></div></section>`:''}
 ${VAPID_KEY.startsWith('ISI_')?'':`<section class="w2-baris"><i>${ic('bell')}</i><div><b>Pengingat jadwal BPJS</b><p>Senin 18.00 dan Selasa 07.00 WIB</p>${aktif?'<p><a href="#" onclick="tesPengingat();return false">Tes notifikasi di HP ini</a></p>':''}</div><button type="button" ${aktif?'disabled':''} onclick="aktifkanPengingat()">${aktif?'Aktif ✓':'Aktifkan'}</button></section>`}
@@ -1524,30 +1531,33 @@ try{firebase.messaging().onMessage(p=>{const d=p.data||{};toast((d.title||'Pengi
 addEventListener('load',()=>{if(ls.g('pk_fcm','')=='1')pasangPesanDepan()});
 async function pbSimpan(o,ok){if(!isAdmin())return toast('Hanya admin yang dapat mengubah jadwal');if(!DB)return toast('Belum tersambung ke server');try{await DB.collection('publik').doc('status').set({petugasBpjs:o},{merge:true});catatAdmin('jadwal',ok);toast(ok)}catch(e){toast(errSimpan(e),9000)}}
 async function pbBuatOtomatis(){const nama=($('#pbn').value||'').split('\n').map(x=>x.trim().slice(0,60)).filter(Boolean);
-if(nama.length<2)return toast('Isi minimal dua nama petugas, satu nama per baris');
+if(nama.length!=4)return toast('Isi tepat empat nama petugas, satu nama per baris');
 if(new Set(nama).size!==nama.length)return toast('Ada nama petugas yang ditulis dua kali');
 const mulai=$('#pbm').value||'';if(!/^\d{4}-\d{2}-\d{2}$/.test(mulai))return toast('Isi tanggal mulai');
 if(new Date(tglUtc(mulai)).getUTCDay()!=aq().hari)return toast('Tanggal mulai harus hari '+HARI[aq().hari]);
-if(!confirm('Buat ulang jadwal 52 minggu dari nama dan tanggal ini? Perubahan jadwal yang sudah ada akan diganti.'))return;
-await pbSimpan({nama,mulai,minggu:pbBuat(nama,mulai,52)},'Jadwal otomatis dibuat dan tampil di halaman warga')}
+if(!confirm('Buat ulang jadwal 53 minggu dari nama dan tanggal ini? Perubahan jadwal yang sudah ada akan diganti.'))return;
+await pbSimpan({versi:2,nama,mulai,minggu:pbBuat(nama,mulai)},'Jadwal otomatis dibuat dan tampil di halaman warga')}
 async function simpanPetugasBpjs(){const J=pbJadwal(),minggu=[];
-for(let i=0;i<J.length;i++){const p=$('#pb1_'+i)?[$('#pb1_'+i).value,$('#pb2_'+i).value].filter(Boolean):J[i].p;
-if(p.length==2&&p[0]==p[1])return toast('Satu petugas tidak boleh dua kali dalam satu minggu ('+tglId(J[i].tgl)+')',6000);
+for(let i=0;i<J.length;i++){const p=PB_POS.map((_,n)=>{const e=$('#pb'+n+'_'+i);return e?e.value:J[i].p[n]||''});
+const isi=p.filter(Boolean);if(new Set(isi).size!==isi.length)return toast('Satu petugas tidak boleh memegang dua posisi ('+tglId(J[i].tgl)+')',6000);
 minggu.push({tgl:J[i].tgl,p})}
-const c=(PS&&PS.petugasBpjs)||{};await pbSimpan({nama:c.nama||PB_NAMA_BAKU,mulai:c.mulai||PB_MULAI_BAKU,minggu},'Perubahan jadwal petugas disimpan')}
+const c=pbData();await pbSimpan({versi:2,nama:c.nama||PB_NAMA_BAKU,mulai:c.mulai||PB_MULAI_BAKU,minggu},'Perubahan jadwal petugas disimpan')}
+async function pbAktifOp2(){const x=pbMinggu();if(!x)return toast('Belum ada jadwal');if(!isAdmin())return toast('Hanya admin');if(!DB)return toast('Belum tersambung ke server');
+const on=!pbOp2(x.tgl);if(!confirm((on?'Aktifkan':'Matikan')+' Operator BPJS 2 untuk '+tglId(x.tgl)+'?'))return;
+try{await DB.collection('publik').doc('status').set({op2Tgl:on?x.tgl:''},{merge:true});catatAdmin('jadwal','Operator 2 '+(on?'aktif ':'mati ')+x.tgl);toast('Tersimpan')}catch(e){toast(errSimpan(e),9000)}}
 let pbBln='',kkTh='';
 const BLN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 const blnNama=k=>BLN[+k.slice(5,7)-1]+' '+k.slice(0,4);
 const rp=n=>'Rp'+(+n||0).toLocaleString('id-ID');
 function cetakLanskap(){const st=document.createElement('style');st.textContent='@page{size:A4 landscape;margin:9mm}';document.head.append(st);addEventListener('afterprint',()=>st.remove(),{once:true});window.print()}
-function tPetugasBpjs(){if(!isAdmin())return jadwalBaca();const c=(PS&&PS.petugasBpjs)||{},nama=c.nama&&c.nama.length?c.nama:PB_NAMA_BAKU,mulai=c.mulai||PB_MULAI_BAKU,J=pbJadwal(),h=today();
+function tPetugasBpjs(){if(!isAdmin())return jadwalBaca();const c=pbData(),nama=c.nama||PB_NAMA_BAKU,mulai=c.mulai||PB_MULAI_BAKU,J=pbJadwal(),h=today();
 const bulan=[...new Set(J.map(x=>x.tgl.slice(0,7)))];if(!bulan.includes(pbBln))pbBln=bulan.includes(h.slice(0,7))?h.slice(0,7):bulan[0]||'';
 const opsi=cur=>'<option value="">— kosong —</option>'+nama.map(x=>`<option ${x==cur?'selected':''}>${esc(x)}</option>`).join('');
 const tab=bulan.map(k=>`<button type="button" class="${k==pbBln?'on':''}" aria-pressed="${k==pbBln}" onclick="pbBln='${k}';render(true)"><b>${BLN[+k.slice(5)-1].slice(0,3)}</b><small>${k.slice(0,4)}</small></button>`).join('');
-const kartu=J.map((x,i)=>x.tgl.slice(0,7)!=pbBln?'':`<div class="pb-k${x.tgl<h?' lalu':''}"><div class="pb-t"><b>${+x.tgl.slice(8)}</b><span>${esc(tglId(x.tgl).split(',')[0])}</span></div><div class="pb-s"><select id="pb1_${i}" aria-label="Petugas 1">${opsi(x.p[0])}</select><select id="pb2_${i}" aria-label="Petugas 2">${opsi(x.p[1])}</select></div></div>`).join('');
-const cetak=bulan.map(k=>`<table><tr><th colspan="2">${blnNama(k)}</th></tr>${J.filter(x=>x.tgl.startsWith(k)).map(x=>`<tr><td>${+x.tgl.slice(8)}</td><td>${esc(pbTeks(x)||'—')}</td></tr>`).join('')}</table>`).join('');
-return `<div class="card noprint"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Jadwal petugas</h2><div class="row"><button class="btn alt" onclick="cetakLanskap()">Cetak 1 tahun</button><button class="btn" onclick="simpanPetugasBpjs()">Simpan perubahan</button></div></div><p class="hs">Pilih bulan. Simpan sebelum pindah bulan jika ada petugas yang diganti.</p><div class="pb-bln">${tab}</div><div class="pb-grid">${kartu||'<p class="empty">Jadwal belum dibuat.</p>'}</div></div>
-<details class="card noprint"><summary><b>Buat ulang jadwal otomatis</b></summary><div class="grid2"><div><label for="pbn">Nama petugas (satu per baris)</label><textarea id="pbn" rows="5">${esc(nama.join('\n'))}</textarea></div><div><label for="pbm">Tanggal mulai (hari ${esc(HARI[aq().hari])})</label><input id="pbm" type="date" value="${esc(mulai)}"><button class="btn" style="margin-top:12px" onclick="pbBuatOtomatis()">Buat jadwal 52 minggu</button></div></div></details>
+const kartu=J.map((x,i)=>x.tgl.slice(0,7)!=pbBln?'':`<div class="pb-k${x.tgl<h?' lalu':''}"><div class="pb-t"><b>${+x.tgl.slice(8)}</b><span>${esc(tglId(x.tgl).split(',')[0])}</span></div><div class="pb-s">${PB_POS.map((l,n)=>`<label class="pb-pos" for="pb${n}_${i}">${l}</label><select id="pb${n}_${i}">${opsi(x.p[n])}</select>`).join('')}</div></div>`).join('');
+const cetak=bulan.map(k=>`<table><tr><th colspan="2">${blnNama(k)}</th></tr>${J.filter(x=>x.tgl.startsWith(k)).map(x=>`<tr><td>${+x.tgl.slice(8)}</td><td>${pbBaris(x)||'—'}</td></tr>`).join('')}</table>`).join('');
+return `<div class="card noprint"><div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Jadwal petugas</h2><div class="row"><button class="btn alt" onclick="cetakLanskap()">Cetak 1 tahun</button><button class="btn" onclick="simpanPetugasBpjs()">Simpan perubahan</button></div></div><p class="hs">Pilih bulan. Simpan sebelum pindah bulan jika ada petugas yang diganti.</p>${pbMinggu()?`<p><button type="button" class="btn alt" onclick="pbAktifOp2()">${pbOp2(pbMinggu().tgl)?'Matikan Operator 2':'Warga membludak: aktifkan Operator 2'} (${esc(tglId(pbMinggu().tgl))})</button></p>`:''}<div class="pb-bln">${tab}</div><div class="pb-grid">${kartu||'<p class="empty">Jadwal belum dibuat.</p>'}</div></div>
+<details class="card noprint"><summary><b>Buat ulang jadwal otomatis</b></summary><div class="grid2"><div><label for="pbn">Nama petugas (satu per baris)</label><textarea id="pbn" rows="5">${esc(nama.join('\n'))}</textarea></div><div><label for="pbm">Tanggal mulai (hari ${esc(HARI[aq().hari])})</label><input id="pbm" type="date" value="${esc(mulai)}"><button class="btn" style="margin-top:12px" onclick="pbBuatOtomatis()">Buat jadwal 53 minggu</button></div></div></details>
 <div class="pb-cetak"><h2>Jadwal Petugas Pelayanan BPJS</h2><p>Puskesos Desa Cikulak Kidul, Kec. Waled, Kab. Cirebon</p><div>${cetak}</div></div>`}
 /* ===== daftar hadir petugas BPJS ===== */
 let kkBln='',hdBln='';const pad2=n=>String(n).padStart(2,'0');
@@ -1555,7 +1565,7 @@ const hdData=()=>Object.fromEntries(D.hadirpetugas.map(x=>[x.id,x.n||{}]));
 const hdJenis=v=>!v?'':v=='izin'?'izin':String(v).startsWith('ganti:')?'ganti':'hadir';
 const hdNama=t=>Object.keys(hdData()[t]||{}).filter(n=>hdJenis(hdData()[t][n])=='hadir');
 const hdTeks=v=>({'':'Belum dicatat',izin:'Izin',ganti:'Digantikan '+String(v).slice(6),hadir:'Hadir '+v})[hdJenis(v)];
-const namaPetugas=()=>{const c=(PS&&PS.petugasBpjs)||{};return c.nama&&c.nama.length?c.nama:PB_NAMA_BAKU};
+const namaPetugas=()=>pbData().nama||PB_NAMA_BAKU;
 const semuaNama=()=>[...new Set([...namaPetugas(),...D.hadirpetugas.flatMap(x=>Object.keys(x.n||{}))])];
 async function hdSet(i,aksi,ganti){if(!isAdmin())return toast('Hanya admin');const n=semuaNama()[i],t=hdTgl||today();document.activeElement&&document.activeElement.blur();
 if(t>today())return toast('Tanggal belum tiba');if(!DB)return toast('Belum tersambung ke server');
@@ -1567,8 +1577,8 @@ try{await DB.collection('hadirpetugas').doc(t).set({id:t,n:isi});catatAdmin('daf
 function hdCard(){const t=hdTgl||today(),N=semuaNama(),isi=hdData()[t]||{},row=pbJadwal().find(x=>x.tgl==t),J=(row&&row.p)||[];if(!hdBln)hdBln=t.slice(0,7);
 const tgl=Object.keys(hdData()).filter(d=>d.startsWith(hdBln)).sort(),hit=(n,j)=>tgl.filter(d=>hdJenis(hdData()[d][n])==j);
 const urut=N.map((n,i)=>[n,i]).sort((a,b)=>J.includes(b[0])-J.includes(a[0]));
-const kartu=urut.map(([n,i])=>{const v=isi[n],j=hdJenis(v);return`<div class="ra-h ${j}"><div class="ra-n"><b>${esc(n)}</b>${J.includes(n)?'<span class="chip">Terjadwal</span>':''}</div><small>${esc(hdTeks(v))}</small><div class="row"><button type="button" class="btn sm" onclick="hdSet(${i},'hadir')">Hadir</button><button type="button" class="btn sm alt" onclick="hdSet(${i},'izin')">Izin</button>${v?`<button type="button" class="btn sm bad" onclick="hdSet(${i},'hapus')">Batal</button>`:''}</div><select aria-label="Pengganti ${esc(n)}" onchange="hdSet(${i},'ganti',semuaNama()[this.value])"><option value="">Digantikan oleh…</option>${N.map((g,k)=>g==n?'':`<option value="${k}">${esc(g)}</option>`).join('')}</select></div>`}).join('');
-return`<div class="card noprint"><h2>Daftar hadir petugas</h2><label for="hdt">Tanggal (pilih tanggal lalu untuk menyusulkan)</label><input id="hdt" type="date" value="${t}" max="${today()}" onchange="hdTgl=this.value;if(hdTgl)hdBln=hdTgl.slice(0,7);this.blur();render(true)"><p class="hs">${J.length?'Terjadwal: '+esc(J.join(' & ')):'Tidak ada jadwal pada tanggal ini.'}</p><div class="ra-g">${kartu}</div></div>
+const kartu=urut.map(([n,i])=>{const v=isi[n],j=hdJenis(v);return`<div class="ra-h ${j}"><div class="ra-n"><b>${esc(n)}</b>${J.includes(n)?'<span class="chip">${PB_POS[J.indexOf(n)]}</span>':''}</div><small>${esc(hdTeks(v))}</small><div class="row"><button type="button" class="btn sm" onclick="hdSet(${i},'hadir')">Hadir</button><button type="button" class="btn sm alt" onclick="hdSet(${i},'izin')">Izin</button>${v?`<button type="button" class="btn sm bad" onclick="hdSet(${i},'hapus')">Batal</button>`:''}</div><select aria-label="Pengganti ${esc(n)}" onchange="hdSet(${i},'ganti',semuaNama()[this.value])"><option value="">Digantikan oleh…</option>${N.map((g,k)=>g==n?'':`<option value="${k}">${esc(g)}</option>`).join('')}</select></div>`}).join('');
+return`<div class="card noprint"><h2>Daftar hadir petugas</h2><label for="hdt">Tanggal (pilih tanggal lalu untuk menyusulkan)</label><input id="hdt" type="date" value="${t}" max="${today()}" onchange="hdTgl=this.value;if(hdTgl)hdBln=hdTgl.slice(0,7);this.blur();render(true)"><p class="hs">${J.length?esc(pbTeks(row)):'Tidak ada jadwal pada tanggal ini.'}</p><div class="ra-g">${kartu}</div></div>
 <div class="card"><h2>Rekap ${blnNama(hdBln)}</h2><input type="month" class="noprint" aria-label="Bulan" value="${hdBln}" onchange="hdBln=this.value||hdBln;this.blur();render(true)"><div class="tw"><table><tr><th>Petugas</th><th>Hadir</th><th>Izin</th><th>Digantikan</th><th>Tanggal hadir</th></tr>${N.map(n=>`<tr><td>${esc(n)}</td><td><b>${hit(n,'hadir').length}</b></td><td>${hit(n,'izin').length}</td><td>${hit(n,'ganti').length}</td><td>${hit(n,'hadir').map(d=>+d.slice(8)).join(', ')}</td></tr>`).join('')}</table></div><button class="btn alt noprint" onclick="cetakHadir()">Cetak rekap kehadiran</button></div>`}
 const _dash=tRing2;tRing2=function(){return(isAdmin()?rekapAdmin():kartuKas())+_dash()};
 
@@ -1587,7 +1597,7 @@ return`<span class="px-av">${esc(n.charAt(0).toUpperCase())}</span><span class="
 function jadwalBaca(){const J=pbJadwal(),h=today(),bulan=[...new Set(J.map(x=>x.tgl.slice(0,7)))],dekat=J.find(x=>x.tgl>=h);
 if(!bulan.includes(pbBln))pbBln=bulan.includes(h.slice(0,7))?h.slice(0,7):((dekat&&dekat.tgl.slice(0,7))||bulan[0]||'');
 const tombol=bulan.map(k=>`<button type="button" class="${k==pbBln?'on':''}" aria-pressed="${k==pbBln}" onclick="pbBln='${k}';render(true)"><b>${BLN[+k.slice(5)-1].slice(0,3)}</b><small>${k.slice(0,4)}</small></button>`).join('');
-const kartu=J.filter(x=>x.tgl.startsWith(pbBln)).map(x=>`<div class="pb-k${x.tgl<h?' lalu':''}${x===dekat?' ra-dekat':''}"><div class="pb-t"><b>${+x.tgl.slice(8)}</b><span>${esc(tglId(x.tgl).split(',')[0])}</span></div><div class="pb-s">${x===dekat?'<span class="chip">Jadwal terdekat</span>':''}${x.p.length?x.p.map(n=>`<div class="ra-nama">${esc(n)}</div>`).join(''):'<div class="ra-nama">Belum diisi</div>'}</div></div>`).join('');
+const kartu=J.filter(x=>x.tgl.startsWith(pbBln)).map(x=>`<div class="pb-k${x.tgl<h?' lalu':''}${x===dekat?' ra-dekat':''}"><div class="pb-t"><b>${+x.tgl.slice(8)}</b><span>${esc(tglId(x.tgl).split(',')[0])}</span></div><div class="pb-s">${x===dekat?'<span class="chip">Jadwal terdekat</span>':''}${x.p.some(Boolean)?x.p.map((n,i)=>n?`<div class="ra-nama"><small class="pb-pos">${PB_POS[i]}</small>${esc(n)}</div>`:'').join(''):'<div class="ra-nama">Belum diisi</div>'}</div></div>`).join('');
 return`<div class="card"><h2>Jadwal petugas${pbBln?' '+blnNama(pbBln):''}</h2><p class="hs">Ketuk bulan untuk melihat nama petugas. Perubahan dari admin tampil otomatis.</p><div class="pb-bln">${tombol}</div><div class="pb-grid">${kartu||'<p class="empty">Jadwal belum dibuat.</p>'}</div></div>`}
 function infoAdmin(){const n=D.staff.filter(x=>x.role=='admin').length;return DEMO?'':`<div class="card"><b>Akun admin aktif: ${n}</b><p class="hs">${n<2?'Tambahkan satu admin cadangan agar akses tidak hilang bila sandi atau HP bermasalah.':n==2?'Sudah ideal: admin utama dan cadangan.':'Disarankan cukup 2 admin.'}</p></div>`}
 function hapusAkun(id){const x=D.staff.find(y=>y.id==id);if(id==emailSaya())return toast('Akun Anda sendiri tidak dapat dihapus');del('staff',id).then(()=>{if(!D.staff.some(y=>y.id==id))catatAdmin('akun','hapus '+((x&&x.nama)||'')+' ('+id+')')})}
@@ -1619,13 +1629,13 @@ ${isAdmin()?`<button class="btn alt sm" onclick="gt('kropak')">Kelola Kotak Kepe
 /* laporan bulanan gabungan */
 let lapBln='';
 function kartuLaporan(){if(!lapBln)lapBln=today().slice(0,7);return`<div class="card noprint"><h2>Laporan bulanan</h2><p class="hs">Jadwal, kehadiran, dan kas dalam satu dokumen.</p><div class="row"><input type="month" aria-label="Bulan laporan" style="width:auto" value="${lapBln}" onchange="lapBln=this.value||lapBln"><button class="btn" onclick="cetakBulanan()">Cetak / simpan PDF</button></div></div>`}
-function cetakBulanan(){const b=lapBln,J=pbJadwal().filter(x=>x.tgl.startsWith(b));cetakLembar('Laporan Bulanan '+blnNama(b),`<h2>Jadwal petugas BPJS</h2><table><tr><th>Tanggal</th><th>Petugas</th></tr>${J.map(x=>`<tr><td>${esc(tglId(x.tgl))}</td><td>${esc(pbTeks(x)||'—')}</td></tr>`).join('')||'<tr><td colspan="2">Tidak ada jadwal.</td></tr>'}</table><h2>Kehadiran petugas</h2>${tabelHadir(b)}<h2>Kotak Kepedulian</h2>${tabelKas(b)}`)}
+function cetakBulanan(){const b=lapBln,J=pbJadwal().filter(x=>x.tgl.startsWith(b));cetakLembar('Laporan Bulanan '+blnNama(b),`<h2>Jadwal petugas BPJS</h2><table><tr><th>Tanggal</th><th>Petugas</th></tr>${J.map(x=>`<tr><td>${esc(tglId(x.tgl))}</td><td>${pbBaris(x)||'—'}</td></tr>`).join('')||'<tr><td colspan="2">Tidak ada jadwal.</td></tr>'}</table><h2>Kehadiran petugas</h2>${tabelHadir(b)}<h2>Kotak Kepedulian</h2>${tabelKas(b)}`)}
 /* pindahkan catatan lama dari dokumen publik ke koleksi khusus admin */
 let hdPindah=false;
 async function pindahHadir(){const L=PS&&PS.hadirBpjs;if(!L||hdPindah||!DB||!isAdmin())return;hdPindah=true;
 try{for(const[t,n]of Object.entries(L)){const r=DB.collection('hadirpetugas').doc(t),d=await r.get(),lama=Object.fromEntries(Object.entries(n||{}).filter(([k,v])=>v));await r.set({id:t,n:{...lama,...(d.exists?d.data().n:{})}})}
 await DB.collection('publik').doc('status').set({hadirBpjs:null},{merge:true})}catch(e){console.error(e);toast('Catatan hadir lama belum terpindah. Periksa aturan Firestore.',9000)}finally{hdPindah=false}}
-function rekapAdmin(){const h=today(),b=h.slice(0,7),N=((PS&&PS.petugasBpjs)||{}).nama||PB_NAMA_BAKU,ini=hdNama(h),T=Object.keys(hdData()).filter(d=>d.startsWith(b)),R=kas().filter(x=>x.tgl.startsWith(b)),jml=out=>R.filter(x=>(x.jenis=='keluar')==out).reduce((n,x)=>n+(+x.jumlah||0),0);
+function rekapAdmin(){const h=today(),b=h.slice(0,7),N=namaPetugas(),ini=hdNama(h),T=Object.keys(hdData()).filter(d=>d.startsWith(b)),R=kas().filter(x=>x.tgl.startsWith(b)),jml=out=>R.filter(x=>(x.jenis=='keluar')==out).reduce((n,x)=>n+(+x.jumlah||0),0);
 return`${kartuLaporan()}<div class="card noprint"><h2>Kehadiran petugas ${blnNama(b)}</h2><p class="hs">Hari ini: ${ini.length?esc(ini.join(', ')):'belum ada yang tercatat'}</p><div class="tw"><table><tr><th>Petugas</th><th>Hadir bulan ini</th></tr>${N.map(n=>`<tr><td>${esc(n)}</td><td><b>${T.filter(d=>hdNama(d).includes(n)).length}</b></td></tr>`).join('')}</table></div><button class="btn alt sm" onclick="gt('hadir')">Kelola daftar hadir</button></div>
 ${kartuKas()}`}
 function cetakLembar(judul,isi){$('#lembar')?.remove();const d=document.createElement('div');d.id='lembar';
